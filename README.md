@@ -19,6 +19,38 @@ It uses an append-only data file to store records sequentially, while maintainin
 - Configurable memory allocation through Zig allocators.
 - Explicit file synchronization with `flush()`.
 
+## Usage
+
+### Key-Value API
+
+```zig
+const std = @import("std");
+const Kivi = @import("kivi").Kivi;
+
+pub fn main() !void {
+    const allocator = std.heap.page_allocator;
+
+    const dir = std.Io.Dir.cwd();
+    var db = try Kivi.open(allocator, io, dir, "kivi.db");
+    defer db.close();
+
+    // Store a value
+    try db.put("name", "Kivi");
+
+    // Retrieve a value
+    if (try db.get(allocator, "name")) |value| {
+        defer allocator.free(value);
+        std.debug.print("{s}\n", .{value});
+    }
+
+    // Delete a key
+    _ = try db.del("name");
+
+    // Sync pending writes to disk
+    try db.flush();
+}
+```
+
 ## Benchmarks
 
 Benchmarks were executed using Zig 0.17.1.
