@@ -1,5 +1,5 @@
  <div align="center">
-  <img src="assets/logo.png" alt="Kivi logo" width="500" />
+  <img src="assets/icon.svg" alt="Kivi icon" width="128" />
 </div>
 
 **Kivi** is a lightweight, Bitcask-inspired key-value database written in [Zig](https://ziglang.org/).
