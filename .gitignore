@@ -1,1 +1,4 @@
 data.db
+.zig-cache
+zig-out
+bench.db
