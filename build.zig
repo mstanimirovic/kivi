@@ -23,6 +23,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("bench/bench.zig"),
             .target = target,
             .optimize = optimize,
+            .strip = true,
             .imports = &.{.{ .name = "kivi", .module = mod }},
         }),
     });
