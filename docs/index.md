@@ -165,6 +165,76 @@ To use it from another Zig project, import the `kivi` module.
 
 The benchmark measures `put`, `get` and `del` in ns/op for several record counts and sizes. It does not call `flush`, and reads mostly come from the OS page cache.
 
+## Benchmarks
+
+Measured with Zig 0.17.1. All numbers are nanoseconds per operation (ns/op), lower is better. Each row starts from an empty database. `get` and `del` visit keys in random order.
+
+`put` and `del` do **not** call `flush`, and `get` mostly reads from the OS page cache, so these numbers show the cost of the library and system calls, not of the disk.
+
+### ReleaseFast (`-Doptimize=fast`)
+
+| Entries | Key | Value | Put | Get | Delete |
+|--------:|----:|------:|----:|----:|-------:|
+| 1,000 | 10 B | 100 B | 7,032 | 957 | 5,019 |
+| 1,000 | 100 B | 1 KB | 10,001 | 1,065 | 3,285 |
+| 1,000 | 1 KB | 10 KB | 36,331 | 1,145 | 4,330 |
+| 10,000 | 10 B | 100 B | 1,746 | 388 | 1,378 |
+| 10,000 | 100 B | 1 KB | 3,902 | 488 | 1,540 |
+| 10,000 | 1 KB | 10 KB | 22,996 | 1,384 | 3,817 |
+| 100,000 | 10 B | 100 B | 1,640 | 415 | 1,390 |
+| 100,000 | 100 B | 1 KB | 3,795 | 736 | 1,712 |
+| 100,000 | 1 KB | 10 KB | 23,722 | 1,682 | 3,986 |
+| 1,000,000 | 10 B | 100 B | 1,774 | 648 | 1,983 |
+| 1,000,000 | 100 B | 1 KB | 3,762 | 963 | 2,050 |
+
+### What the numbers show
+
+- `put` cost grows mostly with record size, since the record is copied, checksummed and written.
+- `get` stays under 2 us in ReleaseFast. It does one read and no CRC check.
+- `del` writes only the key, so value size matters much less than for `put`.
+- From 10,000 to 1,000,000 entries `put` stays almost flat. `get` gets slower, probably because the index no longer fits in the CPU cache.
+- The 1,000 entry runs have slower `put` and `del`. My guess is warm-up cost spread over few operations, but I have not verified it.
+- ReleaseSmall is close to ReleaseFast for small records, but for 10 KB values it is noticeably slower (about 1.5x for `put`).
+- Debug is much slower for large records (`get` up to about 15x), so it should not be used for measuring.
+
+<details markdown="1">
+<summary>ReleaseSmall (-Doptimize=small)</summary>
+
+| Entries | Key | Value | Put | Get | Delete |
+|--------:|----:|------:|----:|----:|-------:|
+| 1,000 | 10 B | 100 B | 6,965 | 1,017 | 4,752 |
+| 1,000 | 100 B | 1 KB | 12,879 | 1,450 | 4,129 |
+| 1,000 | 1 KB | 10 KB | 49,299 | 3,732 | 10,269 |
+| 10,000 | 10 B | 100 B | 1,810 | 376 | 1,609 |
+| 10,000 | 100 B | 1 KB | 5,156 | 781 | 2,276 |
+| 10,000 | 1 KB | 10 KB | 36,040 | 3,722 | 9,863 |
+| 100,000 | 10 B | 100 B | 1,859 | 439 | 1,494 |
+| 100,000 | 100 B | 1 KB | 5,238 | 1,009 | 2,546 |
+| 100,000 | 1 KB | 10 KB | 35,432 | 3,921 | 10,060 |
+| 1,000,000 | 10 B | 100 B | 1,977 | 655 | 1,887 |
+| 1,000,000 | 100 B | 1 KB | 5,458 | 1,223 | 2,980 |
+
+</details>
+
+<details markdown="1">
+<summary>Debug</summary>
+
+| Entries | Key | Value | Put | Get | Delete |
+|--------:|----:|------:|----:|----:|-------:|
+| 1,000 | 10 B | 100 B | 6,723 | 2,043 | 4,749 |
+| 1,000 | 100 B | 1 KB | 13,790 | 4,501 | 8,389 |
+| 1,000 | 1 KB | 10 KB | 62,987 | 23,240 | 39,197 |
+| 10,000 | 10 B | 100 B | 3,060 | 1,028 | 2,615 |
+| 10,000 | 100 B | 1 KB | 8,805 | 3,388 | 6,599 |
+| 10,000 | 1 KB | 10 KB | 60,403 | 23,752 | 39,790 |
+| 100,000 | 10 B | 100 B | 3,177 | 1,267 | 2,869 |
+| 100,000 | 100 B | 1 KB | 8,781 | 3,620 | 6,998 |
+| 100,000 | 1 KB | 10 KB | 60,396 | 24,933 | 41,314 |
+| 1,000,000 | 10 B | 100 B | 3,443 | 1,468 | 3,407 |
+| 1,000,000 | 100 B | 1 KB | 9,274 | 3,856 | 7,421 |
+
+</details>
+
 ## Known limitations
 
 - No compaction, so the file only grows.
