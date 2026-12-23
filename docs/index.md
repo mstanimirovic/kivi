@@ -2,7 +2,7 @@
 layout: home
 ---
 
-# Kivi
+<img id="logo" src="assets/logo.svg" alt="Kivi logo" width="128">
 
 Kivi is a small embedded key-value store written in Zig (0.17.1). It follows the Bitcask model: one append-only file on disk and a hash map of all keys in memory. I built it for a NoSQL course, to be the storage of a multiplayer 2D zombie extraction game where the server is the only source of truth.
 
@@ -247,6 +247,26 @@ Measured with Zig 0.17.1. All numbers are nanoseconds per operation (ns/op), low
 
 Batch writes, sync policies (always, interval, never), compaction with hint files, and a small Lisp-like query language over key prefixes.
 
+<style>
+  .highlight .k, .highlight .kd, .highlight .kr { color: #cf222e; }
+  .highlight .kc, .highlight .kt { color: #8250df; }
+  .highlight .s, .highlight .s2, .highlight .s1,
+  .highlight .sr, .highlight .se { color: #0a7a33; }
+  .highlight .c, .highlight .c1, .highlight .cm,
+  .highlight .cd { color: #6e7781; font-style: italic; }
+  .highlight .m, .highlight .mi, .highlight .mf,
+  .highlight .mh { color: #0550ae; }
+  .highlight .nf, .highlight .nb { color: #953800; }
+
+  .highlight pre { overflow-x: auto; }
+
+  @media (prefers-color-scheme: dark) {
+    .highlight { filter: hue-rotate(180deg); }
+  }
+  
+  #logo { display: block; margin: 1rem auto; }
+</style>
+
 <script src="https://cdn.jsdelivr.net/npm/pele@1/dist/pele.global.js"></script>
 <script>
   for (const code of document.querySelectorAll("code.language-mermaid")) {
@@ -255,4 +275,7 @@ Batch writes, sync policies (always, interval, never), compaction with hint file
     code.closest("pre").replaceWith(div);
     pele.mount(div, source);
   }
+  
+  const logo = document.getElementById("logo");
+  (document.querySelector(".w") || document.body).prepend(logo);
 </script>
