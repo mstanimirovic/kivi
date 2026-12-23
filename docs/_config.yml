@@ -1,0 +1,9 @@
+title: Kivi
+description: A Bitcask style key-value store in Zig
+remote_theme: riggraz/no-style-please
+plugins:
+  - jekyll-remote-theme
+
+theme_config:
+  appearance: "auto"   # light, dark ili auto
+  show_description: true

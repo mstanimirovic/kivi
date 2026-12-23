@@ -184,6 +184,21 @@ pub const Kivi = struct {
     pub fn flush(self: *Kivi) !void {
         try self.file.sync(self.io);
     }
+
+    pub fn putTyped(self: *Kivi, key: []const u8, value: anytype) !void {
+        const json = try std.json.Stringify.valueAlloc(self.gpa, value, .{});
+        defer self.gpa.free(json);
+        try self.put(key, json);
+    }
+
+    pub fn getTyped(self: *Kivi, comptime T: type, a: std.mem.Allocator, key: []const u8) !?std.json.Parsed(T) {
+        const json = (try self.get(self.gpa, key)) orelse return null;
+        defer self.gpa.free(json);
+        return try std.json.parseFromSlice(T, a, json, .{
+            .allocate = .alloc_always,
+            .ignore_unknown_fields = true,
+        });
+    }
 };
 
 const t = std.testing;
@@ -492,4 +507,178 @@ test "random operations match an in-memory model" {
             if (expected) |v| try expectValue(&db, key, v) else try expectMissing(&db, key);
         }
     }
+}
+
+// typed tests
+
+const Color = enum { red, green, blue };
+const Weapon = struct { name: []const u8, damage: u16, level: u8 = 1 };
+const Item = union(enum) { coin: u32, weapon: Weapon };
+const Player = struct {
+    name: []const u8,
+    hp: i32,
+    speed: f32,
+    alive: bool,
+    color: Color,
+    clan: ?[]const u8,
+    scores: []const u32,
+    stash: []const Item,
+    position: [2]i16,
+};
+
+const sample: Player = .{
+    .name = "pero",
+    .hp = -5,
+    .speed = 1.5,
+    .alive = true,
+    .color = .blue,
+    .clan = null,
+    .scores = &.{ 1, 2, 3 },
+    .stash = &.{ .{ .coin = 50 }, .{ .weapon = .{ .name = "shotgun", .damage = 40 } } },
+    .position = .{ -10, 20 },
+};
+
+fn expectTyped(db: *Kivi, key: []const u8, expected: anytype) !void {
+    const parsed = (try db.getTyped(@TypeOf(expected), t.allocator, key)) orelse return error.KeyMissing;
+    defer parsed.deinit();
+    try t.expectEqualDeep(expected, parsed.value);
+}
+
+test "typed: nested struct round trip, also after reopen" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    {
+        var db = try openDb(tmp.dir);
+        defer db.close();
+        try db.putTyped("p", sample);
+        try expectTyped(&db, "p", sample);
+    }
+    var db = try openDb(tmp.dir);
+    defer db.close();
+    try expectTyped(&db, "p", sample);
+}
+
+test "typed: plain values that are not structs" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var db = try openDb(tmp.dir);
+    defer db.close();
+    try db.putTyped("int", @as(u64, std.math.maxInt(u64)));
+    try db.putTyped("neg", @as(i64, std.math.minInt(i64)));
+    try db.putTyped("bool", false);
+    try db.putTyped("list", @as([]const u8, "abc"));
+    try expectTyped(&db, "int", @as(u64, std.math.maxInt(u64)));
+    try expectTyped(&db, "neg", @as(i64, std.math.minInt(i64)));
+    try expectTyped(&db, "bool", false);
+    try expectTyped(&db, "list", @as([]const u8, "abc"));
+}
+
+test "typed: empty, escaped, unicode and non UTF-8 strings" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var db = try openDb(tmp.dir);
+    defer db.close();
+    const S = struct { s: []const u8 };
+    const cases = [_][]const u8{ "", "\"quoted\"\\\n\t", "čćžšđ 🧟", "\x00\x01", "\xff\xfe" };
+    for (cases) |s| {
+        try db.putTyped("s", S{ .s = s });
+        try expectTyped(&db, "s", S{ .s = s });
+    }
+}
+
+test "typed: value is stored as JSON and raw JSON can be read typed" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var db = try openDb(tmp.dir);
+    defer db.close();
+    const S = struct { a: u8, b: ?u8 };
+    try db.putTyped("k", S{ .a = 1, .b = null });
+    try expectValue(&db, "k", "{\"a\":1,\"b\":null}");
+    try db.put("raw", "{ \"b\": 2, \"a\": 3 }");
+    try expectTyped(&db, "raw", S{ .a = 3, .b = 2 });
+}
+
+test "typed: missing and deleted keys return null" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var db = try openDb(tmp.dir);
+    defer db.close();
+    try t.expect((try db.getTyped(Weapon, t.allocator, "w")) == null);
+    try db.putTyped("w", Weapon{ .name = "pistol", .damage = 10 });
+    try t.expect(try db.del("w"));
+    try t.expect((try db.getTyped(Weapon, t.allocator, "w")) == null);
+}
+
+test "typed: overwrite wins and parsed result stays valid after close" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var db = try openDb(tmp.dir);
+    try db.putTyped("w", Weapon{ .name = "pistol", .damage = 10 });
+    const old = (try db.getTyped(Weapon, t.allocator, "w")).?;
+    defer old.deinit();
+    try db.putTyped("w", Weapon{ .name = "rifle", .damage = 30, .level = 2 });
+    const new = (try db.getTyped(Weapon, t.allocator, "w")).?;
+    defer new.deinit();
+    db.close();
+    try t.expectEqualStrings("pistol", old.value.name);
+    try t.expectEqualStrings("rifle", new.value.name);
+    try t.expectEqual(2, new.value.level);
+}
+
+test "typed: schema changes" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var db = try openDb(tmp.dir);
+    defer db.close();
+    try db.put("k", "{\"name\":\"axe\",\"damage\":5,\"removed\":{\"x\":[1,2]}}");
+    // unknown field is ignored, missing field takes its default
+    try expectTyped(&db, "k", Weapon{ .name = "axe", .damage = 5, .level = 1 });
+    // missing field without a default is an error
+    const Strict = struct { name: []const u8, ammo: u32 };
+    try t.expectError(error.MissingField, db.getTyped(Strict, t.allocator, "k"));
+}
+
+test "typed: bad data returns an error and keeps the record" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var db = try openDb(tmp.dir);
+    defer db.close();
+    const S = struct { n: u8 };
+
+    try db.put("k", "not json");
+    try t.expectError(error.SyntaxError, db.getTyped(S, t.allocator, "k"));
+    try db.put("k", "{\"n\":");
+    try t.expectError(error.UnexpectedEndOfInput, db.getTyped(S, t.allocator, "k"));
+    try db.put("k", "{\"n\":300}");
+    try t.expectError(error.Overflow, db.getTyped(S, t.allocator, "k"));
+    try db.put("k", "[1]");
+    try t.expectError(error.UnexpectedToken, db.getTyped(S, t.allocator, "k"));
+    try expectValue(&db, "k", "[1]");
+}
+
+test "typed: too large value writes nothing" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var db = try openDb(tmp.dir);
+    defer db.close();
+    const big = try t.allocator.alloc(u8, max_value_size);
+    defer t.allocator.free(big);
+    @memset(big, 'x');
+    // the two quotes push the JSON over the limit
+    try t.expectError(error.TooLarge, db.putTyped("k", @as([]const u8, big)));
+    try t.expectEqual(magic.len, db.end);
+}
+
+fn typedRoundTrip(gpa: std.mem.Allocator, dir: std.Io.Dir) !void {
+    var db = try Kivi.open(gpa, t.io, dir, db_name);
+    defer db.close();
+    try db.putTyped("p", sample);
+    const parsed = (try db.getTyped(Player, gpa, "p")).?;
+    parsed.deinit();
+}
+
+test "typed: out of memory does not leak" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try t.checkAllAllocationFailures(t.allocator, typedRoundTrip, .{tmp.dir});
 }
