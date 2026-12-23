@@ -248,22 +248,44 @@ Measured with Zig 0.17.1. All numbers are nanoseconds per operation (ns/op), low
 Batch writes, sync policies (always, interval, never), compaction with hint files, and a small Lisp-like query language over key prefixes.
 
 <style>
-  .highlight .k, .highlight .kd, .highlight .kr { color: #cf222e; }
-  .highlight .kc, .highlight .kt { color: #8250df; }
-  .highlight .s, .highlight .s2, .highlight .s1,
-  .highlight .sr, .highlight .se { color: #0a7a33; }
-  .highlight .c, .highlight .c1, .highlight .cm,
-  .highlight .cd { color: #6e7781; font-style: italic; }
-  .highlight .m, .highlight .mi, .highlight .mf,
-  .highlight .mh { color: #0550ae; }
-  .highlight .nf, .highlight .nb { color: #953800; }
+  /* boje se pišu za svetlu temu, u tamnoj ih tema invertuje */
+  pre, .highlight, pre code {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  pre {
+    border: 1px solid #999;
+    border-radius: 8px;
+    padding: 1rem;
+    overflow-x: auto;
+    white-space: pre;
+    line-height: 1.5;
+  }
+  .highlight pre { margin: 0; }
+  pre code { border: 0; padding: 0; white-space: pre; }
 
-  .highlight pre { overflow-x: auto; }
+  /* kod unutar rečenice */
+  :not(pre) > code {
+    background: #f0f0f0 !important;
+    color: #000 !important;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    padding: 0 0.25em;
+  }
+
+  .highlight .k, .highlight .kd, .highlight .kr { color: #a40e26; font-weight: bold; }
+  .highlight .kc, .highlight .kt { color: #6f2dbd; }
+  .highlight .s, .highlight .s1, .highlight .s2,
+  .highlight .sr, .highlight .se { color: #05601f; }
+  .highlight .c, .highlight .c1, .highlight .cm,
+  .highlight .cd { color: #57606a; font-style: italic; }
+  .highlight .m, .highlight .mi, .highlight .mf, .highlight .mh { color: #0043a8; }
+  .highlight .nf, .highlight .nb { color: #7a3e00; }
 
   @media (prefers-color-scheme: dark) {
-    .highlight { filter: hue-rotate(180deg); }
+    pre, :not(pre) > code { filter: hue-rotate(180deg); }
   }
-  
+
   #logo { display: block; margin: 1rem auto; }
 </style>
 
